@@ -26,6 +26,8 @@ export interface SessionInfo {
   camera: { baseUrl: string; channel: number };
   focusEnabled: boolean;
   maxContinuousMoveMs: number;
+  /** go2rtc live preview descriptor; null when not configured or not logged in. */
+  stream: { src: string; mode: string; url: string } | null;
 }
 
 type Toast = { id: number; text: string; kind: "ok" | "err" | "info" };
@@ -67,15 +69,21 @@ export default function Page() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
 
-  useEffect(() => {
-    api<SessionInfo>("/api/auth/session")
-      .then(setSession)
-      .catch(() => setSession(null))
-      .finally(() => setLoadingSession(false));
+  const loadSession = useCallback(async () => {
+    try {
+      setSession(await api<SessionInfo>("/api/auth/session"));
+    } catch {
+      setSession(null);
+    }
   }, []);
 
+  useEffect(() => {
+    loadSession().finally(() => setLoadingSession(false));
+  }, [loadSession]);
+
   if (loadingSession) return <div className="login-wrap"><p>Memuat…</p></div>;
-  if (!session?.authenticated) return <LoginCard onDone={() => setSession({ ...session!, authenticated: true })} />;
+  // Re-fetch after login: the go2rtc preview descriptor is only sent once authenticated.
+  if (!session?.authenticated) return <LoginCard onDone={() => void loadSession()} />;
   return <Controller session={session} onLogout={() => setSession(null)} />;
 }
 
@@ -324,47 +332,134 @@ function VideoPanel({
   session: SessionInfo;
   pos: PTZPosition | null;
 }) {
+  const hasLive = Boolean(session.stream);
+  const [mode, setMode] = useState<"live" | "snapshot">(hasLive ? "live" : "snapshot");
+  const [liveKey, setLiveKey] = useState(0);
   const [snapKey, setSnapKey] = useState(() => Date.now());
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [liveError, setLiveError] = useState(false);
+
+  const boxRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  /**
+   * go2rtc's player letterboxes the video (object-fit: contain), so an
+   * iframe exactly the size of this box shows black bars. Size the iframe
+   * to "cover" the box at the stream aspect ratio instead; the box clips
+   * the overflow, so the picture fills the panel edge to edge.
+   */
+  useEffect(() => {
+    if (mode !== "live") return;
+    const box = boxRef.current;
+    const frame = frameRef.current;
+    if (!box || !frame) return;
+
+    const RATIO = 16 / 9; // camera stream is 1920x1080
+    const fit = () => {
+      const { width, height } = box.getBoundingClientRect();
+      if (!width || !height) return;
+      const w = Math.ceil(Math.max(width, height * RATIO));
+      frame.style.width = `${w}px`;
+      frame.style.height = `${Math.ceil(w / RATIO)}px`;
+    };
+
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [mode, liveKey]);
 
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || mode !== "snapshot") return;
     const t = setInterval(() => setSnapKey(Date.now()), 2000);
     return () => clearInterval(t);
-  }, [autoRefresh]);
+  }, [autoRefresh, mode]);
 
   return (
     <section className="panel video-panel">
       <div className="video-head">
         <h2>Pratinjau Kamera</h2>
-        <span className="hint">Snapshot LAN</span>
+        <div className="row" style={{ gap: 6 }}>
+          {hasLive && (
+            <button
+              type="button"
+              className={mode === "live" ? "primary" : "ghost"}
+              onClick={() => setMode("live")}
+            >
+              Live
+            </button>
+          )}
+          <button
+            type="button"
+            className={mode === "snapshot" ? "primary" : "ghost"}
+            onClick={() => setMode("snapshot")}
+          >
+            Snapshot
+          </button>
+        </div>
       </div>
 
-      <div className="video">
-        {/* Snapshot via server proxy; no camera credentials ever reach the browser. */}
-        <img
-          src={`/api/camera/snapshot?t=${snapKey}`}
-          alt="Snapshot kamera"
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.opacity = "0.2";
-          }}
-          onLoad={(e) => {
-            (e.target as HTMLImageElement).style.opacity = "1";
-          }}
-        />
-        <div className="badge">CH {session.camera.channel} · 101</div>
+      <div className="video" ref={boxRef}>
+        {mode === "live" && session.stream ? (
+          <iframe
+            key={liveKey}
+            ref={frameRef}
+            className="video-frame"
+            src={session.stream.url}
+            title="Live kamera"
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            onError={() => setLiveError(true)}
+          />
+        ) : (
+          /* Snapshot via server proxy; no camera credentials ever reach the browser. */
+          <img
+            src={`/api/camera/snapshot?t=${snapKey}`}
+            alt="Snapshot kamera"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.opacity = "0.2";
+            }}
+            onLoad={(e) => {
+              (e.target as HTMLImageElement).style.opacity = "1";
+            }}
+          />
+        )}
+        <div className="badge">
+          CH {session.camera.channel} · 101{mode === "live" ? " · LIVE" : ""}
+        </div>
       </div>
 
       <div className="video-controls">
-        <button type="button" onClick={() => setSnapKey(Date.now())}>Ambil ulang</button>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={autoRefresh}
-            onChange={(e) => setAutoRefresh(e.target.checked)}
-          />
-          Auto-refresh 2s
-        </label>
+        {mode === "live" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setLiveError(false);
+              setLiveKey((k) => k + 1);
+            }}
+          >
+            Sambung ulang
+          </button>
+        ) : (
+          <button type="button" onClick={() => setSnapKey(Date.now())}>
+            Ambil ulang
+          </button>
+        )}
+
+        {mode === "snapshot" ? (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+            />
+            Auto-refresh 2s
+          </label>
+        ) : (
+          <span className="hint">
+            {liveError ? "Live gagal dimuat — coba Sambung ulang atau Snapshot." : "Streaming langsung via go2rtc"}
+          </span>
+        )}
       </div>
 
       <div className="readout">

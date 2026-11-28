@@ -261,6 +261,16 @@ button:focus-visible {
   display: block;
 }
 
+.video iframe.video-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 0;
+  display: block;
+  background: #05070c;
+}
+
 .video .badge {
   position: absolute;
   top: 8px;
@@ -593,6 +603,10 @@ input[type="range"] {
   }
 
   .video-head {
+    justify-content: flex-end;
+  }
+
+  .video-head h2 {
     display: none;
   }
 

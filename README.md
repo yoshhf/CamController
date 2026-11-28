@@ -41,6 +41,9 @@ docs/                       hasil reverse engineering + arsitektur + hasil tes
    | `APP_PASSWORD` | password untuk masuk ke aplikasi ini |
    | `APP_AUTH_SECRET` | acak 32 byte hex |
    | `CAMERA_ENABLE_FOCUS` | `false` (fokus tidak didukung akun/firmware ini) |
+   | `GO2RTC_BASE_URL` | `http://192.168.8.10:1984` — kosongkan untuk snapshot saja |
+   | `GO2RTC_STREAM_SRC` | `kamera` (nama stream di `go2rtc.yaml`) |
+   | `GO2RTC_STREAM_MODE` | `webrtc,mse` (mode player yang diizinkan, fallback otomatis) |
 
    Buat secret:
 
@@ -105,6 +108,8 @@ yang sama dan akses lewat `https://`.
 | 403 pada POST | Permintaan bukan dari origin aplikasi (proteksi CSRF), atau `APP_PASSWORD` salah. |
 | 429 | Rate limit. Tunggu beberapa detik. |
 | Snapshot hitam/kosong | Stream 101 belum siap atau exposure; klik “Ambil ulang”. |
+| Preview Live kosong / “error” | go2rtc tidak jalan atau `GO2RTC_BASE_URL` salah. Cek `http://192.168.8.10:1984/` di browser. Klik “Sambung ulang”, atau pilih tab Snapshot. |
+| Live jalan di PC, tidak di HP | HP harus bisa menjangkau host go2rtc (port 1984) di LAN. `GO2RTC_BASE_URL` harus IP LAN, bukan `localhost`. |
 | Fokus tidak muncul | Normal: kamera menjawab 403 untuk akun ini. `CAMERA_ENABLE_FOCUS=false`. |
 | HP tidak bisa membuka | Pastikan HP di LAN sama + rule firewall profil Private. |
 
