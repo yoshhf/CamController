@@ -10,8 +10,10 @@ ke browser.**
 - Papan PTZ 8 arah (tekan-tahan) dengan **STOP** dan auto-stop pengaman.
 - Zoom +/−, kecepatan pan/tilt dan zoom.
 - Posisi absolut (pan/tilt/zoom) dan tombol **Home** (preset 1).
-- Daftar preset nyata dari kamera, panggil/simpan/hapus (dengan konfirmasi).
-- Pratinjau snapshot (diperbarui manual atau tiap 2 detik).
+- Daftar preset nyata dari kamera dengan 2 mode: **keypad** (satu klik langsung
+  jalan) dan **edit** (simpan/hapus).
+- Pratinjau live go2rtc yang memenuhi panel (fallback snapshot bila go2rtc
+  tidak dikonfigurasi).
 - Login aplikasi sendiri (cookie bertanda tangan), rate limit, cek same-origin.
 
 ## Struktur singkat
@@ -93,8 +95,9 @@ yang sama dan akses lewat `https://`.
 - **Zoom**: tombol Zoom +/− (bergerak ~0,9 detik lalu berhenti).
 - **Posisi absolut**: isi pan (0–3600), tilt (0–900), zoom (10–250) lalu
   “Pergi ke posisi”.
-- **Preset**: klik “Pergi” untuk memanggil. “Simpan preset” menyimpan posisi
-  kamera **saat ini** ke ID yang dipilih (nama maksimal 20 karakter).
+- **Preset**: tab Preset punya dua mode. **Jalankan** = keypad/streamdeck, klik
+  satu kartu langsung memanggil preset (tanpa tombol “Pergi”). **Edit** = pilih
+  kartu untuk mengisi form, simpan posisi kamera saat ini, atau hapus preset.
 - **Home**: kembali ke preset 1.
 
 ## Troubleshooting
@@ -108,7 +111,7 @@ yang sama dan akses lewat `https://`.
 | 403 pada POST | Permintaan bukan dari origin aplikasi (proteksi CSRF), atau `APP_PASSWORD` salah. |
 | 429 | Rate limit. Tunggu beberapa detik. |
 | Snapshot hitam/kosong | Stream 101 belum siap atau exposure; klik “Ambil ulang”. |
-| Preview Live kosong / “error” | go2rtc tidak jalan atau `GO2RTC_BASE_URL` salah. Cek `http://192.168.8.10:1984/` di browser. Klik “Sambung ulang”, atau pilih tab Snapshot. |
+| Preview Live kosong / “error” | go2rtc tidak jalan atau `GO2RTC_BASE_URL` salah. Cek `http://192.168.8.10:1984/` di browser, lalu klik “Sambung ulang”. |
 | Live jalan di PC, tidak di HP | HP harus bisa menjangkau host go2rtc (port 1984) di LAN. `GO2RTC_BASE_URL` harus IP LAN, bukan `localhost`. |
 | Fokus tidak muncul | Normal: kamera menjawab 403 untuk akun ini. `CAMERA_ENABLE_FOCUS=false`. |
 | HP tidak bisa membuka | Pastikan HP di LAN sama + rule firewall profil Private. |

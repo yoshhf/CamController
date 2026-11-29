@@ -333,10 +333,8 @@ function VideoPanel({
   pos: PTZPosition | null;
 }) {
   const hasLive = Boolean(session.stream);
-  const [mode, setMode] = useState<"live" | "snapshot">(hasLive ? "live" : "snapshot");
   const [liveKey, setLiveKey] = useState(0);
   const [snapKey, setSnapKey] = useState(() => Date.now());
-  const [autoRefresh, setAutoRefresh] = useState(false);
   const [liveError, setLiveError] = useState(false);
 
   const boxRef = useRef<HTMLDivElement>(null);
@@ -346,10 +344,10 @@ function VideoPanel({
    * go2rtc's player letterboxes the video (object-fit: contain), so an
    * iframe exactly the size of this box shows black bars. Size the iframe
    * to "cover" the box at the stream aspect ratio instead; the box clips
-   * the overflow, so the picture fills the panel edge to edge.
+   * the overflow, so the picture fills the wrapper edge to edge.
    */
   useEffect(() => {
-    if (mode !== "live") return;
+    if (!hasLive) return;
     const box = boxRef.current;
     const frame = frameRef.current;
     if (!box || !frame) return;
@@ -367,45 +365,25 @@ function VideoPanel({
     const ro = new ResizeObserver(fit);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [mode, liveKey]);
-
-  useEffect(() => {
-    if (!autoRefresh || mode !== "snapshot") return;
-    const t = setInterval(() => setSnapKey(Date.now()), 2000);
-    return () => clearInterval(t);
-  }, [autoRefresh, mode]);
+  }, [hasLive, liveKey]);
 
   return (
     <section className="panel video-panel">
       <div className="video-head">
         <h2>Pratinjau Kamera</h2>
-        <div className="row" style={{ gap: 6 }}>
-          {hasLive && (
-            <button
-              type="button"
-              className={mode === "live" ? "primary" : "ghost"}
-              onClick={() => setMode("live")}
-            >
-              Live
-            </button>
-          )}
-          <button
-            type="button"
-            className={mode === "snapshot" ? "primary" : "ghost"}
-            onClick={() => setMode("snapshot")}
-          >
-            Snapshot
-          </button>
-        </div>
+        <span className="video-tag">
+          <span className={`dot ${hasLive ? (liveError ? "off" : "on") : ""}`} />
+          {hasLive ? (liveError ? "Live gagal" : "LIVE") : "Snapshot"}
+        </span>
       </div>
 
       <div className="video" ref={boxRef}>
-        {mode === "live" && session.stream ? (
+        {hasLive ? (
           <iframe
             key={liveKey}
             ref={frameRef}
             className="video-frame"
-            src={session.stream.url}
+            src={session.stream?.url}
             title="Live kamera"
             allow="autoplay; fullscreen"
             allowFullScreen
@@ -424,41 +402,34 @@ function VideoPanel({
             }}
           />
         )}
-        <div className="badge">
-          CH {session.camera.channel} · 101{mode === "live" ? " · LIVE" : ""}
-        </div>
-      </div>
 
-      <div className="video-controls">
-        {mode === "live" ? (
-          <button
-            type="button"
-            onClick={() => {
-              setLiveError(false);
-              setLiveKey((k) => k + 1);
-            }}
-          >
-            Sambung ulang
-          </button>
-        ) : (
-          <button type="button" onClick={() => setSnapKey(Date.now())}>
-            Ambil ulang
-          </button>
+        <div className="badge">
+          CH {session.camera.channel} · 101{hasLive ? " · LIVE" : ""}
+        </div>
+
+        {hasLive && liveError && (
+          <div className="video-overlay">
+            <span>Live gagal dimuat.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLiveError(false);
+                setLiveKey((k) => k + 1);
+              }}
+            >
+              Sambung ulang
+            </button>
+          </div>
         )}
 
-        {mode === "snapshot" ? (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={(e) => setAutoRefresh(e.target.checked)}
-            />
-            Auto-refresh 2s
-          </label>
-        ) : (
-          <span className="hint">
-            {liveError ? "Live gagal dimuat — coba Sambung ulang atau Snapshot." : "Streaming langsung via go2rtc"}
-          </span>
+        {!hasLive && (
+          <button
+            type="button"
+            className="video-refresh"
+            onClick={() => setSnapKey(Date.now())}
+          >
+            Ambil ulang
+          </button>
         )}
       </div>
 
@@ -822,6 +793,9 @@ function PresetTab({
   push: (text: string, kind?: Toast["kind"]) => void;
 }) {
   const [presets, setPresets] = useState<Preset[] | null>(null);
+  const [mode, setMode] = useState<"run" | "edit">("run");
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [saveId, setSaveId] = useState("");
   const [saveName, setSaveName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<Preset | null>(null);
@@ -839,12 +813,16 @@ function PresetTab({
     load();
   }, [load]);
 
-  async function goto(id: number, name: string) {
+  async function goto(p: Preset) {
+    setBusyId(p.id);
     try {
-      await api("/api/camera/presets/goto", { method: "POST", body: JSON.stringify({ id }) });
-      push(`Menuju preset: ${name}`, "ok");
+      await api("/api/camera/presets/goto", { method: "POST", body: JSON.stringify({ id: p.id }) });
+      setActiveId(p.id);
+      push(`Menuju preset: ${p.name || p.id}`, "ok");
     } catch (err) {
       onErr(err, "goto preset");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -870,6 +848,7 @@ function PresetTab({
     try {
       await api("/api/camera/presets/delete", { method: "POST", body: JSON.stringify({ id: p.id }) });
       push(`Preset ${p.id} (${p.name}) dihapus.`, "ok");
+      if (activeId === p.id) setActiveId(null);
       setConfirmDelete(null);
       load();
     } catch (err) {
@@ -879,64 +858,120 @@ function PresetTab({
 
   return (
     <div className="tabpanel-inner presets-tab">
-      <div className="row">
-        <h2 className="grow">Daftar Preset</h2>
-        <button type="button" className="ghost" onClick={load}>Muat ulang</button>
+      <div className="preset-modebar">
+        <div className="segmented" role="group" aria-label="Mode preset">
+          <button
+            type="button"
+            className={mode === "run" ? "is-on" : ""}
+            aria-pressed={mode === "run"}
+            onClick={() => setMode("run")}
+          >
+            Jalankan
+          </button>
+          <button
+            type="button"
+            className={mode === "edit" ? "is-on" : ""}
+            aria-pressed={mode === "edit"}
+            onClick={() => setMode("edit")}
+          >
+            Edit
+          </button>
+        </div>
+        {mode === "edit" && (
+          <button type="button" className="ghost" onClick={load}>
+            Muat ulang
+          </button>
+        )}
       </div>
 
       {presets === null && <div className="empty">Memuat preset…</div>}
       {presets?.length === 0 && <div className="empty">Belum ada preset tersimpan.</div>}
 
-      {presets && presets.length > 0 && (
-        <div className="presets-list">
+      {presets && presets.length > 0 && mode === "run" && (
+        <div className="preset-grid">
           {presets.map((p) => (
-            <div key={p.id} className="preset">
-              <span className="name" title={p.name}>
-                {p.id}. {p.name}
-              </span>
-              <span className="meta">
-                pan {p.azimuth} · tilt {p.elevation} · zoom {p.zoom}
-              </span>
-              <span className="actions">
-                <button type="button" onClick={() => goto(p.id, p.name)}>Pergi</button>
-                <button type="button" className="danger" onClick={() => setConfirmDelete(p)}>Hapus</button>
-              </span>
+            <button
+              key={p.id}
+              type="button"
+              className={`preset-key${activeId === p.id ? " is-active" : ""}`}
+              onClick={() => void goto(p)}
+              disabled={busyId === p.id}
+              title={p.name ? `${p.id}. ${p.name}` : `Preset ${p.id}`}
+            >
+              <span className="preset-key-id">{p.id}</span>
+              <span className="preset-key-name">{p.name || "Tanpa nama"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {presets && presets.length > 0 && mode === "edit" && (
+        <div className="preset-grid edit">
+          {presets.map((p) => (
+            <div key={p.id} className="preset-key edit">
+              <button
+                type="button"
+                className="preset-key-main"
+                onClick={() => {
+                  setSaveId(String(p.id));
+                  setSaveName(p.name);
+                }}
+                title="Pilih untuk diisi ke form"
+              >
+                <span className="preset-key-id">{p.id}</span>
+                <span className="preset-key-name">{p.name || "Tanpa nama"}</span>
+                <span className="preset-key-meta">
+                  pan {p.azimuth} · tilt {p.elevation} · zoom {p.zoom}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="preset-key-del"
+                onClick={() => setConfirmDelete(p)}
+              >
+                Hapus
+              </button>
             </div>
           ))}
         </div>
       )}
 
-      <form className="row" onSubmit={save}>
-        <label className="field" style={{ width: 76 }}>
-          ID
-          <input
-            type="number"
-            min={1}
-            max={300}
-            value={saveId}
-            onChange={(e) => setSaveId(e.target.value)}
-            placeholder="1–300"
-          />
-        </label>
-        <label className="field grow">
-          Nama preset
-          <input
-            type="text"
-            maxLength={20}
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-            placeholder="mis. Panggung"
-          />
-        </label>
-        <button
-          type="submit"
-          className="primary"
-          disabled={!saveId || !saveName.trim()}
-          style={{ alignSelf: "flex-end" }}
-        >
-          Simpan
-        </button>
-      </form>
+      {mode === "edit" && (
+        <form className="preset-save" onSubmit={save}>
+          <div className="row">
+            <label className="field" style={{ width: 76 }}>
+              ID
+              <input
+                type="number"
+                min={1}
+                max={300}
+                value={saveId}
+                onChange={(e) => setSaveId(e.target.value)}
+                placeholder="1–300"
+              />
+            </label>
+            <label className="field grow">
+              Nama preset
+              <input
+                type="text"
+                maxLength={20}
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                placeholder="mis. Panggung"
+              />
+            </label>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!saveId || !saveName.trim()}
+              style={{ alignSelf: "flex-end" }}
+            >
+              Simpan
+            </button>
+          </div>
+          <span className="hint">Menyimpan memakai posisi kamera saat ini.</span>
+        </form>
+      )}
 
       {confirmDelete && (
         <div className="dialog-backdrop" onClick={() => setConfirmDelete(null)}>
