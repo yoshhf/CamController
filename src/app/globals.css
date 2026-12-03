@@ -1,0 +1,411 @@
+:root {
+  --bg: #0b0e14;
+  --bg-2: #0e1420;
+  --panel: #121826;
+  --panel-2: #182032;
+  --line: #263149;
+  --line-2: #33415e;
+  --text: #e7ecf5;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-2: #0ea5e9;
+  --danger: #f87171;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(1200px 600px at 20% -10%, #16233a 0%, transparent 60%), var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: clamp(14px, 0.35vw + 13px, 15.5px);
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  border-radius: var(--r-sm);
+  padding: 9px 12px;
+  min-height: 38px;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:not(:disabled):hover {
+  border-color: #38bdf866;
+  background: #1d2740;
+}
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+button.primary {
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: #05222f;
+  font-weight: 650;
+}
+
+button.danger {
+  border-color: #7f1d1d;
+  background: #2a1418;
+  color: #fecaca;
+}
+
+button.ghost {
+  background: transparent;
+}
+
+/* ============ NEW LAYOUT: Two-section layout ============ */
+
+.layout-container {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 100vh;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* Top section: Full camera view like YouTube */
+.layout-top {
+  grid-row: 1;
+  width: 100vw;
+  max-width: none;
+  background: #05070c;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Top camera video - full like YouTube without navbar/text */
+.layout-video-wrapper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.layout-top .video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  background: #05070c;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.layout-top .video img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Top settings button - logo only, no outline */
+.layout-top .settings-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+  z-index: 10;
+}
+
+.layout-top .settings-btn:hover {
+  color: var(--text);
+  background: #0d3a5233;
+}
+
+/* ============ Bottom section ============ */
+
+/* Bottom container with tabs */
+.layout-bottom {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: none;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+}
+
+/* Bottom tab navigation - at the very top of bottom section, no gap */
+.layout-bottom-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.layout-bottom-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+  font-weight: 600;
+}
+
+.layout-bottom-tab.active {
+  color: var(--accent);
+  background: var(--panel-2);
+}
+
+.layout-bottom-tab:not(.active):hover {
+  color: var(--text);
+}
+
+/* Bottom content area */
+.layout-bottom-content {
+  flex: 1;
+  padding: var(--sp-4);
+  overflow: hidden;
+  width: 100%;
+}
+
+/* ============ Preset views ============ */
+
+/* Preset view 1: Default but hide movement buttons */
+.preset-view-default .preset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.preset-view-default .preset .name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.preset-view-default .preset .meta {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.preset-view-default .preset .actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* Hide action buttons in default view */
+.preset-view-default .preset .actions button {
+  display: none;
+}
+
+/* Preset view 2: Stream Deck style - square buttons with title in middle */
+.preset-view-streamdeck {
+  display: grid;
+  gap: 8px;
+}
+
+.preset-view-streamdeck .preset-streamdeck {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr auto;
+  gap: 4px;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+  aspect-ratio: 1;
+}
+
+.preset-view-streamdeck .preset-streamdeck .title {
+  font-weight: 600;
+  font-size: 11px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-view-streamdeck .preset-streamdeck .actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.preset-view-streamdeck .preset-streamdeck .actions button {
+  padding: 6px;
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.preset-view-streamdeck .preset-streamdeck .actions button:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* ============ Dialog: Resolution settings ============ */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #05070ccc;
+  display: grid;
+  place-items: center;
+  z-index: 80;
+  padding: var(--sp-4);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dialog .row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.dialog .radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dialog .radio input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+/* ============ Icon button (setting logo) ============ */
+
+.icon-setting {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.icon-setting:hover {
+  color: var(--text);
+  background: #0d3a5233;
+}
+
+/* ============ Responsive ============ */
+
+@media (max-width: 900px) {
+  .layout-container {
+    grid-template-rows: 1fr auto;
+  }
+
+  .layout-bottom-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    border-bottom: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .layout-bottom-tab {
+    padding: 10px 4px;
+    font-size: 11px;
+  }
+}
