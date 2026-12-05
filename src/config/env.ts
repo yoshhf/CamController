@@ -41,27 +41,46 @@ function num(name: string, fallback: number): number {
 
 let cached: AppConfig | null = null;
 
+/**
+ * Demo mode serves synthetic camera data (status, presets, snapshots) and
+ * auto-authenticates, so the whole UI can be previewed without a real camera.
+ * Enable with `DEMO_MODE=true` (e.g. in .env.local).
+ */
+export function isDemoMode(): boolean {
+  return process.env.DEMO_MODE === "true";
+}
+
 export function getConfig(): AppConfig {
   if (cached) return cached;
 
-  const baseUrl = required("CAMERA_BASE_URL").replace(/\/+$/, "");
+  const demo = isDemoMode();
+
+  const baseUrlRaw = process.env.CAMERA_BASE_URL?.trim() || (demo ? "http://127.0.0.1" : "");
+  if (!baseUrlRaw) {
+    throw new Error(
+      "Missing required environment variable CAMERA_BASE_URL. Copy .env.example to .env.local and fill it in."
+    );
+  }
+  const baseUrl = baseUrlRaw.replace(/\/+$/, "");
   // Guard: only http(s) camera URLs are accepted.
   if (!/^https?:\/\/[^\s/]+$/i.test(baseUrl)) {
     throw new Error("CAMERA_BASE_URL must be an http(s) origin like http://192.168.8.250");
   }
 
-  const rawChannel = num("CAMERA_CHANNEL", 1);
+  const rawChannel = demo && !process.env.CAMERA_CHANNEL ? 1 : num("CAMERA_CHANNEL", 1);
   if (!Number.isInteger(rawChannel)) {
     throw new Error("CAMERA_CHANNEL must be an integer.");
   }
 
   cached = {
-    password: required("APP_PASSWORD"),
-    authSecret: required("APP_AUTH_SECRET"),
+    password: demo ? process.env.APP_PASSWORD?.trim() || "demo" : required("APP_PASSWORD"),
+    authSecret: demo
+      ? process.env.APP_AUTH_SECRET?.trim() || "demo-secret-change-me"
+      : required("APP_AUTH_SECRET"),
     camera: {
       baseUrl,
-      username: required("CAMERA_USERNAME"),
-      password: required("CAMERA_PASSWORD"),
+      username: demo ? process.env.CAMERA_USERNAME?.trim() || "demo" : required("CAMERA_USERNAME"),
+      password: demo ? process.env.CAMERA_PASSWORD ?? "demo" : required("CAMERA_PASSWORD"),
       channel: rawChannel,
       timeoutMs: num("CAMERA_TIMEOUT_MS", 8000),
       maxContinuousMoveMs: num("MAX_CONTINUOUS_MOVE_MS", 8000),

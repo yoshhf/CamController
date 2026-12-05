@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/security/guard";
-import { getConfig } from "@/config/env";
+import { getConfig, isDemoMode } from "@/config/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
       authenticated,
+      demo: isDemoMode(),
       camera: { baseUrl: camera.baseUrl, channel: camera.channel },
       focusEnabled: camera.enableFocus,
       maxContinuousMoveMs: camera.maxContinuousMoveMs

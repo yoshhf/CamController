@@ -11,16 +11,34 @@ interface PtzPanelProps {
   push: (text: string, kind?: ToastKind) => void;
 }
 
-const ZERO = { pan: 0, tilt: 0, zoom: 0 };
+type Velocity = { pan: number; tilt: number; zoom: number };
 
 /**
  * Direction -> velocities. Signs measured on the device:
  * +pan = right, -tilt = up, +zoom = zoom in.
  */
-function dirVector(dir: string, speed: number) {
+function dirVector(dir: string, speed: number): Velocity {
   const pan = dir.includes("left") ? -speed : dir.includes("right") ? speed : 0;
   const tilt = dir.startsWith("up") ? -speed : dir.startsWith("down") ? speed : 0;
-  return { pan, tilt };
+  return { pan, tilt, zoom: 0 };
+}
+
+function PadArrow({ rotate }: { rotate: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ transform: `rotate(${rotate}deg)`, transformBox: "fill-box", transformOrigin: "center" }}
+    >
+      <path d="M12 18V6" />
+      <path d="m6.5 11.5 5.5-5.5 5.5 5.5" />
+    </svg>
+  );
 }
 
 export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
@@ -32,7 +50,10 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
   const [absPos, setAbsPos] = useState({ elevation: 100, azimuth: 1800, zoom: 20 });
 
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** True while a movement button is physically held down. */
+  const pressed = useRef(false);
+  /** Pointer driving the motion, so an extra finger cannot stop it. */
+  const activePointer = useRef<number | null>(null);
 
   /* Seed the absolute form with the camera's real position once. */
   useEffect(() => {
@@ -47,82 +68,98 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
     };
   }, []);
 
-  const send = useCallback(
-    async (body: { pan: number; tilt: number; zoom: number }): Promise<boolean> => {
-      try {
-        await post("/api/camera/ptz/move", body);
-        return true;
-      } catch (err) {
-        onErr(err, "gerak");
-        return false;
-      }
-    },
-    [onErr]
-  );
+  /* Always send stop; never leave the camera moving after a failure. */
+  const sendStop = useCallback(async () => {
+    try {
+      await post("/api/camera/ptz/stop");
+      setStopFailed(false);
+    } catch (err) {
+      setStopFailed(true);
+      onErr(err, "stop");
+    }
+  }, [onErr]);
 
-  const stop = useCallback(async () => {
+  const stop = useCallback(() => {
+    pressed.current = false;
+    activePointer.current = null;
     if (stopTimer.current) {
       clearTimeout(stopTimer.current);
       stopTimer.current = null;
     }
-    if (zoomTimer.current) {
-      clearTimeout(zoomTimer.current);
-      zoomTimer.current = null;
-    }
+    // Hide the moving indicator immediately; the request finishes in the background.
+    setMoving(false);
     setBusyStop(true);
-    try {
-      await post("/api/camera/ptz/stop");
-      setStopFailed(false);
-      setMoving(false);
-    } catch (err) {
-      setStopFailed(true);
-      onErr(err, "stop");
-    } finally {
-      setBusyStop(false);
-    }
-  }, [onErr]);
+    void sendStop().finally(() => setBusyStop(false));
+  }, [sendStop]);
 
-  const hold = useCallback(
-    async (dir: string) => {
-      const v = dirVector(dir, speed);
-      const ok = await send({ ...v, zoom: 0 });
-      if (!ok) return;
+  /**
+   * Press handler shared by pan/tilt and zoom. Sends one continuous-move
+   * command, then guarantees a stop arrives after it once the finger lifts.
+   */
+  const beginMove = useCallback(
+    (body: Velocity, pointerId: number) => {
+      if (pressed.current) return; // ignore duplicate / second fingers
+      pressed.current = true;
+      activePointer.current = pointerId;
       setMoving(true);
+
       if (stopTimer.current) clearTimeout(stopTimer.current);
       stopTimer.current = setTimeout(
-        () => void stop(),
+        () => stop(),
         Math.min(session.maxContinuousMoveMs, 5000)
       );
+
+      void (async () => {
+        try {
+          await post("/api/camera/ptz/move", body);
+        } catch (err) {
+          if (stopTimer.current) {
+            clearTimeout(stopTimer.current);
+            stopTimer.current = null;
+          }
+          pressed.current = false;
+          activePointer.current = null;
+          setMoving(false);
+          void sendStop();
+          onErr(err, "gerak");
+          return;
+        }
+        // The finger may have lifted while this request was still in flight.
+        // The camera could receive the move after our stop, so stop once more:
+        // this second stop is guaranteed to be processed after the move.
+        if (!pressed.current) void sendStop();
+      })();
     },
-    [send, session.maxContinuousMoveMs, speed, stop]
+    [session.maxContinuousMoveMs, stop, onErr, sendStop]
   );
 
-  const release = useCallback(() => void stop(), [stop]);
+  const release = useCallback(() => {
+    if (!pressed.current) return; // dedupe pointerup + lostpointercapture
+    stop();
+  }, [stop]);
 
-  /* Stop if the tab is hidden or the window loses focus mid-move. */
+  /* Fallback: stop even if a button misses pointerup/pointercancel. */
   useEffect(() => {
-    const onBlur = () => void stop();
-    const onVis = () => {
-      if (document.visibilityState === "hidden") void stop();
+    const onUp = (e: PointerEvent) => {
+      if (!pressed.current) return;
+      if (activePointer.current !== null && e.pointerId !== activePointer.current) return;
+      release();
     };
+    const onBlur = () => release();
+    const onVis = () => {
+      if (document.visibilityState === "hidden") release();
+    };
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [stop]);
-
-  const zoomDir = useCallback(
-    async (sign: number) => {
-      const ok = await send({ pan: 0, tilt: 0, zoom: sign * zoomSpeed });
-      if (!ok) return;
-      setMoving(true);
-      if (zoomTimer.current) clearTimeout(zoomTimer.current);
-      zoomTimer.current = setTimeout(() => void stop(), 900);
-    },
-    [send, stop, zoomSpeed]
-  );
+  }, [release]);
 
   async function gotoAbsolute() {
     try {
@@ -142,27 +179,38 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
     }
   }
 
-  const btn = (dir: string, label: string) => (
-    <button
-      type="button"
-      aria-label={dir}
-      className="pad-btn"
-      onPointerDown={(e) => {
-        e.preventDefault();
+  const pressProps = (body: Velocity) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      // Left mouse only; touch/pen always report button === 0.
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      try {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        void hold(dir);
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
+      } catch {
+        /* capture unsupported: the window pointerup fallback still stops */
+      }
+      beginMove(body, e.pointerId);
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      if (activePointer.current === e.pointerId) release();
+    },
+    onPointerCancel: (e: React.PointerEvent) => {
+      if (activePointer.current === e.pointerId) release();
+    },
+    onLostPointerCapture: (e: React.PointerEvent) => {
+      if (activePointer.current === e.pointerId) release();
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault()
+  });
+
+  const btn = (dir: string, rotate: number) => (
+    <button type="button" aria-label={dir} className="pad-btn" {...pressProps(dirVector(dir, speed))}>
+      <PadArrow rotate={rotate} />
     </button>
   );
 
   return (
-    <>
+    <div className="ptz-panel">
       {stopFailed && (
         <div className="error" role="alert">
           Stop belum terkonfirmasi oleh kamera. Tekan STOP lagi sampai berhasil.
@@ -170,59 +218,82 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
       )}
 
       <div className="pad">
-        {btn("up-left", "↖")}
-        {btn("up", "↑")}
-        {btn("up-right", "↗")}
-        {btn("left", "←")}
+        {btn("up-left", 315)}
+        {btn("up", 0)}
+        {btn("up-right", 45)}
+        {btn("left", 270)}
         <button
           type="button"
           className="pad-btn center stop"
-          onClick={stop}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            stop();
+          }}
           disabled={busyStop}
           aria-label="stop"
         >
           STOP
         </button>
-        {btn("right", "→")}
-        {btn("down-left", "↙")}
-        {btn("down", "↓")}
-        {btn("down-right", "↘")}
+        {btn("right", 90)}
+        {btn("down-left", 225)}
+        {btn("down", 180)}
+        {btn("down-right", 135)}
+      </div>
+
+      <div className="hint pad-hint">
+        Tekan &amp; tahan tombol untuk bergerak, lepaskan untuk berhenti.
       </div>
 
       <label className="field">
-        Kecepatan pan/tilt: <strong>{speed}</strong>
+        <span className="field-head">
+          <span>Kecepatan pan/tilt</span>
+          <strong>{speed}</strong>
+        </span>
         <input
           type="range"
           min={5}
           max={100}
           value={speed}
+          style={{ "--fill": `${((speed - 5) / 95) * 100}%` } as React.CSSProperties}
           onChange={(e) => setSpeed(Number(e.target.value))}
         />
       </label>
 
       <label className="field">
-        Kecepatan zoom: <strong>{zoomSpeed}</strong>
+        <span className="field-head">
+          <span>Kecepatan zoom</span>
+          <strong>{zoomSpeed}</strong>
+        </span>
         <input
           type="range"
           min={5}
           max={100}
           value={zoomSpeed}
+          style={{ "--fill": `${((zoomSpeed - 5) / 95) * 100}%` } as React.CSSProperties}
           onChange={(e) => setZoomSpeed(Number(e.target.value))}
         />
       </label>
 
       <div className="row">
-        <button type="button" onClick={() => void zoomDir(1)}>
+        <button
+          type="button"
+          className="grow"
+          {...pressProps({ pan: 0, tilt: 0, zoom: zoomSpeed })}
+        >
           Zoom +
         </button>
-        <button type="button" onClick={() => void zoomDir(-1)}>
+        <button
+          type="button"
+          className="grow"
+          {...pressProps({ pan: 0, tilt: 0, zoom: -zoomSpeed })}
+        >
           Zoom −
         </button>
       </div>
 
       <details className="abs">
         <summary>Posisi absolut</summary>
-        <div className="row" style={{ marginTop: 10 }}>
+        <div className="row" style={{ marginTop: 12 }}>
           <label className="field grow">
             Tilt (0–900)
             <input
@@ -254,7 +325,7 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
             />
           </label>
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
+        <div className="row" style={{ marginTop: 12 }}>
           <button type="button" className="primary" onClick={() => void gotoAbsolute()}>
             Pergi ke posisi
           </button>
@@ -265,10 +336,18 @@ export function PtzPanel({ session, onErr, push }: PtzPanelProps) {
       </details>
 
       {moving && (
-        <button type="button" className="floating-stop" onClick={stop} aria-label="Hentikan gerakan">
+        <button
+          type="button"
+          className="floating-stop"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            stop();
+          }}
+          aria-label="Hentikan gerakan"
+        >
           ■ STOP
         </button>
       )}
-    </>
+    </div>
   );
 }

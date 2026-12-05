@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, post } from "@/lib/client/api";
 import type { Preset } from "@/lib/client/types";
+import { usePersistedState } from "@/lib/client/hooks";
 import { Dialog } from "@/components/ui/Dialog";
 import type { ToastKind } from "@/components/ui/Toasts";
 
@@ -11,12 +12,15 @@ interface PresetPanelProps {
   push: (text: string, kind?: ToastKind) => void;
 }
 
+type PresetView = "main" | "edit";
+
 export function PresetPanel({ onErr, push }: PresetPanelProps) {
   const [presets, setPresets] = useState<Preset[] | null>(null);
   const [query, setQuery] = useState("");
   const [saveId, setSaveId] = useState("");
   const [saveName, setSaveName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<Preset | null>(null);
+  const [view, setView] = usePersistedState<PresetView>("ptz.presets.view", "main");
 
   const load = useCallback(async () => {
     try {
@@ -74,16 +78,28 @@ export function PresetPanel({ onErr, push }: PresetPanelProps) {
   }
 
   return (
-    <>
-      <div className="row">
-        <input
-          type="text"
-          className="search"
-          placeholder="Cari preset…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Cari preset"
-        />
+    <div className="preset-panel">
+      <div className="preset-head">
+        <div className="seg" role="tablist" aria-label="Tampilan preset">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "main"}
+            className={`seg-item ${view === "main" ? "active" : ""}`}
+            onClick={() => setView("main")}
+          >
+            Utama
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "edit"}
+            className={`seg-item ${view === "edit" ? "active" : ""}`}
+            onClick={() => setView("edit")}
+          >
+            Edit
+          </button>
+        </div>
         <button type="button" className="ghost" onClick={() => void load()}>
           Muat ulang
         </button>
@@ -92,59 +108,92 @@ export function PresetPanel({ onErr, push }: PresetPanelProps) {
       {filtered === null && <div className="empty">Memuat preset…</div>}
       {filtered?.length === 0 && <div className="empty">Tidak ada preset yang cocok.</div>}
 
-      {filtered && filtered.length > 0 && (
-        <div className="presets">
+      {/* ============ MAIN VIEW: Stream Deck style square buttons ============ */}
+      {view === "main" && filtered && filtered.length > 0 && (
+        <div className="streamdeck">
           {filtered.map((p) => (
-            <div key={p.id} className="preset">
-              <span className="name" title={p.name}>
-                {p.id}. {p.name}
+            <button
+              key={p.id}
+              type="button"
+              className="deck-btn"
+              onClick={() => void goto(p.id, p.name)}
+              title={p.name}
+            >
+              <span className="deck-index" aria-hidden="true">
+                {String(p.id).padStart(2, "0")}
               </span>
-              <span className="meta">
-                pan {p.azimuth} · tilt {p.elevation} · zoom {p.zoom}
-              </span>
-              <span className="actions">
-                <button type="button" onClick={() => void goto(p.id, p.name)}>
-                  Pergi
-                </button>
-                <button type="button" className="danger" onClick={() => setConfirmDelete(p)}>
-                  Hapus
-                </button>
-              </span>
-            </div>
+              <span className="deck-label">{p.name}</span>
+            </button>
           ))}
         </div>
       )}
 
-      <details className="abs">
-        <summary>Simpan preset baru</summary>
-        <form className="row" style={{ marginTop: 10 }} onSubmit={save}>
-          <label className="field" style={{ width: 96 }}>
-            ID
-            <input
-              type="number"
-              min={1}
-              max={300}
-              value={saveId}
-              onChange={(e) => setSaveId(e.target.value)}
-              placeholder="1–300"
-            />
-          </label>
-          <label className="field grow">
-            Nama (maks. 20 karakter)
+      {/* ============ EDIT VIEW: default list without "Pergi" ============ */}
+      {view === "edit" && (
+        <>
+          <div className="row">
             <input
               type="text"
-              maxLength={20}
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              placeholder="mis. Panggung"
+              className="search"
+              placeholder="Cari preset…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Cari preset"
             />
-          </label>
-          <button type="submit" className="primary" disabled={!saveId || !saveName.trim()}>
-            Simpan
-          </button>
-        </form>
-        <div className="hint">Preset disimpan pada posisi kamera saat ini.</div>
-      </details>
+          </div>
+
+          {filtered && filtered.length > 0 && (
+            <div className="presets">
+              {filtered.map((p) => (
+                <div key={p.id} className="preset">
+                  <span className="name" title={p.name}>
+                    {p.id}. {p.name}
+                  </span>
+                  <span className="meta">
+                    pan {p.azimuth} · tilt {p.elevation} · zoom {p.zoom}
+                  </span>
+                  <span className="actions">
+                    <button type="button" className="danger" onClick={() => setConfirmDelete(p)}>
+                      Hapus
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <details className="abs">
+            <summary>Simpan preset baru</summary>
+            <form className="row" style={{ marginTop: 12 }} onSubmit={save}>
+              <label className="field" style={{ width: 96 }}>
+                ID
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={saveId}
+                  onChange={(e) => setSaveId(e.target.value)}
+                  placeholder="1–300"
+                />
+              </label>
+              <label className="field grow">
+                Nama (maks. 20 karakter)
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={saveName}
+                  onChange={(e) => setSaveName(e.target.value)}
+                  placeholder="mis. Panggung"
+                />
+              </label>
+              <button type="submit" className="primary" disabled={!saveId || !saveName.trim()}>
+                Simpan
+              </button>
+            </form>
+            <div className="hint">Preset disimpan pada posisi kamera saat ini.</div>
+          </details>
+        </>
+      )}
 
       {confirmDelete && (
         <Dialog
@@ -159,6 +208,6 @@ export function PresetPanel({ onErr, push }: PresetPanelProps) {
           </span>
         </Dialog>
       )}
-    </>
+    </div>
   );
 }

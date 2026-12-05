@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSnapshot } from "@/lib/camera/client";
+import { demoSnapshotSvg } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { requireAuth } from "@/lib/security/guard";
 
 export const runtime = "nodejs";
@@ -32,6 +34,16 @@ export async function GET(req: Request): Promise<Response> {
     return NextResponse.json({ error: "Unsupported snapshot channel." }, { status: 400 });
   }
   const download = url.searchParams.get("download") === "1";
+
+  if (isDemoMode()) {
+    return new Response(demoSnapshotSvg(), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "no-store, max-age=0"
+      }
+    });
+  }
 
   try {
     const { data, contentType } = await getSnapshot(ch);

@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
-import type { SessionInfo } from "@/lib/client/types";
+import type { SessionInfo, StreamChannel } from "@/lib/client/types";
+import { useMediaQuery, usePersistedState } from "@/lib/client/hooks";
 import { LoginView } from "@/components/LoginView";
-import { TopBar } from "@/components/layout/TopBar";
-import { ResizableLayout } from "@/components/layout/ResizableLayout";
-import { PreviewPanel } from "@/components/camera/PreviewPanel";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { DesktopLayout } from "@/components/layout/DesktopLayout";
+import { CameraStage } from "@/components/camera/CameraStage";
+import { InfoPanel } from "@/components/camera/InfoPanel";
 import { PtzPanel } from "@/components/camera/PtzPanel";
 import { PresetPanel } from "@/components/camera/PresetPanel";
 import { Toasts, useToasts } from "@/components/ui/Toasts";
@@ -46,15 +48,8 @@ export default function Page() {
 
 function Controller({ session, onLogout }: { session: SessionInfo; onLogout: () => void }) {
   const { toasts, push } = useToasts();
-
-  const logout = useCallback(async () => {
-    try {
-      await api("/api/auth/logout", { method: "POST", body: "{}" });
-    } catch {
-      /* cookie may already be gone */
-    }
-    onLogout();
-  }, [onLogout]);
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const [quality, setQuality] = usePersistedState<StreamChannel>("ptz.preview.quality", 103);
 
   const onErr = useCallback(
     (err: unknown, what: string) => {
@@ -68,17 +63,26 @@ function Controller({ session, onLogout }: { session: SessionInfo; onLogout: () 
     [onLogout, push]
   );
 
+  const stage = (
+    <CameraStage
+      quality={quality}
+      onQuality={setQuality}
+      demo={session.demo}
+      showSettings={!isDesktop}
+    />
+  );
+  const info = <InfoPanel quality={quality} onQuality={setQuality} demo={session.demo} />;
+  const ptz = <PtzPanel session={session} onErr={onErr} push={push} />;
+  const presets = <PresetPanel onErr={onErr} push={push} />;
+
   return (
-    <div className="shell">
-      <TopBar onLogout={() => void logout()} />
-      <ResizableLayout
-        panels={[
-          { id: "preview", node: <PreviewPanel session={session} onErr={onErr} push={push} /> },
-          { id: "ptz", node: <PtzPanel session={session} onErr={onErr} push={push} /> },
-          { id: "presets", node: <PresetPanel onErr={onErr} push={push} /> }
-        ]}
-      />
+    <>
+      {isDesktop ? (
+        <DesktopLayout leftTop={stage} leftBottom={info} ptz={ptz} presets={presets} />
+      ) : (
+        <AppLayout stage={stage} ptz={ptz} presets={presets} />
+      )}
       <Toasts toasts={toasts} />
-    </div>
+    </>
   );
 }

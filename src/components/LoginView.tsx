@@ -27,7 +27,13 @@ export function LoginView({ onDone }: { onDone: () => void }) {
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
         <div className="brand">
-          <span className="brand-mark">◉</span>
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="3" y="7" width="13" height="10" rx="2" />
+              <path d="M16 10.5 21 8v8l-5-2.5" />
+              <circle cx="9.5" cy="12" r="2.5" />
+            </svg>
+          </span>
           <div>
             <h1>Kontrol PTZ Kamera</h1>
             <p>Hikvision DS-2DE4225IW-DE · LAN</p>

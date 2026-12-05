@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { savePreset } from "@/lib/camera/client";
+import { demoSavePreset } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { presetSaveSchema } from "@/lib/validation";
 import { handleCameraError, readJson } from "@/lib/security/api";
 import { isSameOrigin, jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
@@ -17,6 +19,11 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const parsed = presetSaveSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid preset name or id.", 400);
+
+  if (isDemoMode()) {
+    demoSavePreset(parsed.data.id, parsed.data.name);
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     await savePreset(parsed.data.id, parsed.data.name);

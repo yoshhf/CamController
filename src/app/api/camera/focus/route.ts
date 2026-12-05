@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { controlFocus } from "@/lib/camera/client";
+import { isDemoMode } from "@/config/env";
 import { focusSchema } from "@/lib/validation";
 import { handleCameraError, readJson } from "@/lib/security/api";
 import { isSameOrigin, jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
@@ -17,6 +18,10 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const parsed = focusSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid focus command.", 400);
+
+  if (isDemoMode()) {
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     await controlFocus(parsed.data.command);

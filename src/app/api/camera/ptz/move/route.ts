@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { moveContinuous } from "@/lib/camera/client";
+import { demoMoveContinuous } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { continuousSchema } from "@/lib/validation";
 import { readJson, handleCameraError } from "@/lib/security/api";
 import { isSameOrigin, jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
@@ -17,6 +19,11 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const parsed = continuousSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid movement command.", 400);
+
+  if (isDemoMode()) {
+    demoMoveContinuous(parsed.data);
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     await moveContinuous(parsed.data);

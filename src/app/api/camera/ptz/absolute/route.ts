@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { moveAbsolute } from "@/lib/camera/client";
+import { demoMoveAbsolute } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { absoluteSchema } from "@/lib/validation";
 import { handleCameraError, readJson } from "@/lib/security/api";
 import { isSameOrigin, jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
@@ -17,6 +19,11 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const parsed = absoluteSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid absolute position.", 400);
+
+  if (isDemoMode()) {
+    demoMoveAbsolute(parsed.data);
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     await moveAbsolute(parsed.data);

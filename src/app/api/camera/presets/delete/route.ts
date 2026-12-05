@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { deletePreset } from "@/lib/camera/client";
+import { demoDeletePreset } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { presetDeleteSchema } from "@/lib/validation";
 import { handleCameraError, readJson } from "@/lib/security/api";
 import { isSameOrigin, jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
@@ -17,6 +19,11 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const parsed = presetDeleteSchema.safeParse(body);
   if (!parsed.success) return jsonError("Invalid preset id.", 400);
+
+  if (isDemoMode()) {
+    demoDeletePreset(parsed.data.id);
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     await deletePreset(parsed.data.id);

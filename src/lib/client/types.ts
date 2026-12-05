@@ -24,6 +24,8 @@ export interface DeviceSummary {
 
 export interface SessionInfo {
   authenticated: boolean;
+  /** True when the server serves synthetic camera data (no real camera). */
+  demo?: boolean;
   camera: { baseUrl: string; channel: number };
   focusEnabled: boolean;
   maxContinuousMoveMs: number;

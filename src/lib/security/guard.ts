@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getConfig } from "@/config/env";
+import { getConfig, isDemoMode } from "@/config/env";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 
 /* ---------------------------------------------------------------- */
@@ -57,6 +57,8 @@ export function isSameOrigin(req: Request): boolean {
 /* ---------------------------------------------------------------- */
 
 export async function isAuthenticated(): Promise<boolean> {
+  // Demo mode never requires a login so the UI can be previewed instantly.
+  if (isDemoMode()) return true;
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   return verifySessionToken(token, getConfig().authSecret);

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { openMjpegStream } from "@/lib/camera/client";
+import { demoSnapshotSvg } from "@/lib/camera/demo";
+import { isDemoMode } from "@/config/env";
 import { handleCameraError } from "@/lib/security/api";
 import { jsonError, rateLimit, requireAuth } from "@/lib/security/guard";
 
@@ -46,6 +48,17 @@ export async function GET(req: Request): Promise<Response> {
 
   const ch = Number(new URL(req.url).searchParams.get("ch") ?? 102);
   if (!ALLOWED.has(ch)) return jsonError("Unsupported stream channel.", 400);
+
+  if (isDemoMode()) {
+    // No real MJPEG in demo: serve one synthetic frame; the UI polls snapshots.
+    return new Response(demoSnapshotSvg(), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "no-store, no-transform"
+      }
+    });
+  }
 
   const controller = new AbortController();
 
